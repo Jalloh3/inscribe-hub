@@ -1,6 +1,7 @@
 
 import express from "express";
 import cors from "cors";
+import rateLimit from "express-rate-limit";
 import dotenv from "dotenv";
 import { initializeApp, cert } from "firebase-admin/app";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
@@ -8,31 +9,55 @@ import { getFirestore, FieldValue } from "firebase-admin/firestore";
 dotenv.config();
 
 const app = express();
+app.set("trust proxy", 1);
 
-app.use(cors({
-    origin: process.env.FRONTEND_URL
-}));
-
-app.use(express.json({ limit: "100kb" }));
-
-// Firebase Admin connection
-let serviceAccount;
-
-if (process.env.FIREBASE_SERVICE_ACCOUNT) {
-  serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
-} else {
-  const localAccount = await import("./serviceAccountKey.json", {
-    with: { type: "json" }
-  });
-
-  serviceAccount = localAccount.default;
+const allowedOrigins = (process.env.FRONTEND_URL || "")
+  .split(",").map(value => value.trim()).filter(Boolean);
+if (allowedOrigins.length === 0) {
+  throw new Error("FRONTEND_URL must contain at least one exact frontend origin.");
 }
 
-initializeApp({
-  credential: cert(serviceAccount),
-  projectId: process.env.FIREBASE_PROJECT_ID
+app.use(cors({
+  origin(origin, callback) {
+    if (origin && allowedOrigins.includes(origin)) return callback(null, true);
+    return callback(new Error("Origin not allowed by CORS"));
+  },
+  methods: ["GET", "POST", "OPTIONS"],
+  allowedHeaders: ["Content-Type"],
+  maxAge: 600
+}));
+app.use(express.json({ limit: "25kb" }));
+
+const orderLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { error: "Too many order attempts. Please try again later." }
 });
 
+function requireAllowedOrigin(req, res, next) {
+  const origin = req.get("origin");
+  if (!origin || !allowedOrigins.includes(origin)) {
+    return res.status(403).json({ error: "Request origin is not allowed." });
+  }
+  next();
+}
+
+// Firebase Admin credentials must come from the hosting provider's secret settings.
+if (!process.env.FIREBASE_SERVICE_ACCOUNT) {
+  throw new Error("FIREBASE_SERVICE_ACCOUNT is required.");
+}
+let serviceAccount;
+try {
+  serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
+} catch {
+  throw new Error("FIREBASE_SERVICE_ACCOUNT must contain valid JSON.");
+}
+initializeApp({
+  credential: cert(serviceAccount),
+  projectId: process.env.FIREBASE_PROJECT_ID || serviceAccount.project_id
+});
 const db = getFirestore();
 
 // Health check
@@ -43,66 +68,8 @@ app.get("/health", (req, res) => {
     });
 });
 
-// Firebase connection test
-app.get("/firebase-test", async (req, res) => {
-    try {
-        await db.collection("products").limit(1).get();
-
-        res.json({
-            status: "OK",
-            message: "Firebase connection successful"
-        });
-    } catch (error) {
-        console.error("Firebase test failed:", error.message);
-
-        res.status(500).json({
-            status: "ERROR",
-            message: "Firebase connection failed"
-        });
-    }
-});
-
-// Read-only product test
-app.get("/firebase-product-test/:id", async (req, res) => {
-  try {
-    const snap = await db
-      .collection("products")
-      .doc(req.params.id)
-      .get();
-
-    if (!snap.exists) {
-      return res.status(404).json({
-        error: "Product not found"
-      });
-    }
-
-    const p = snap.data();
-    const price = Number(p.price);
-    const discount = Math.min(
-      100,
-      Math.max(0, Number(p.discount) || 0)
-    );
-
-    res.json({
-      name: p.name,
-      active: p.active,
-      originalPrice: price,
-      discount: discount,
-      finalPrice: Math.round(price * (1 - discount / 100)),
-      stock: p.stock
-    });
-
-  } catch (error) {
-    console.error("Product test failed:", error.message);
-
-    res.status(500).json({
-      error: "Product test failed"
-    });
-  }
-});
-
 // Secure order endpoint
-app.post("/api/orders", async (req, res) => {
+app.post("/api/orders", requireAllowedOrigin, orderLimiter, async (req, res) => {
     try {
         const { customer, items } = req.body;
 
@@ -110,11 +77,12 @@ app.post("/api/orders", async (req, res) => {
             !customer ||
             typeof customer.name !== "string" ||
             customer.name.trim().length < 2 ||
+            customer.name.trim().length > 100 ||
             typeof customer.phone !== "string" ||
             customer.phone.replace(/\D/g, "").length < 6 ||
             !Array.isArray(items) ||
             items.length === 0 ||
-            items.length > 30
+            items.length > 20
         ) {
             return res.status(400).json({
                 error: "Invalid customer details or order items."
@@ -129,7 +97,7 @@ app.post("/api/orders", async (req, res) => {
                 typeof item.id !== "string" ||
                 !Number.isSafeInteger(item.qty) ||
                 item.qty < 1 ||
-                item.qty > 100
+                item.qty > 50
             ) {
                 return res.status(400).json({
                     error: "Invalid product or quantity."
@@ -142,7 +110,7 @@ app.post("/api/orders", async (req, res) => {
             );
         }
 
-        if ([...quantities.values()].some(qty => qty > 100)) {
+        if ([...quantities.values()].some(qty => qty > 50)) {
             return res.status(400).json({
                 error: "Requested quantity is too high."
             });

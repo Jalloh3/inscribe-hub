@@ -149,11 +149,29 @@
 
   // ---------- Auth ----------
   auth.onAuthStateChanged(user => {
-    if(user){
-      $('loginCard').hidden = true; $('dash').hidden = false; $('logout').hidden = false; $('who').textContent = user.email;
+    const configuredAdminUid = String(cfg.adminUid || '');
+    const authorised = !!user &&
+      !!configuredAdminUid &&
+      !configuredAdminUid.startsWith('REPLACE_') &&
+      user.uid === configuredAdminUid;
+
+    if (authorised) {
+      $('loginCard').hidden = true;
+      $('dash').hidden = false;
+      $('logout').hidden = false;
+      $('who').textContent = user.email || 'Authorised administrator';
       startListeners();
     } else {
-      stopListeners(); $('dash').hidden = true; $('logout').hidden = true; $('who').textContent = ''; $('loginCard').hidden = false;
+      stopListeners();
+      $('dash').hidden = true;
+      $('logout').hidden = true;
+      $('who').textContent = '';
+      $('loginCard').hidden = false;
+      if (user) {
+        $('loginErr').textContent = 'This account is not authorised to administer the store.';
+        $('loginErr').hidden = false;
+        auth.signOut();
+      }
     }
   });
   $('loginForm').addEventListener('submit', async e => {

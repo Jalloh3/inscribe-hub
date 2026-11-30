@@ -46,14 +46,17 @@ npm install
 npm start
 ```
 
-The service expects environment configuration for the frontend origin and Firebase Admin credentials. Do not commit service-account JSON files or environment files.
+The service requires `FRONTEND_URL` (exact comma-separated website origins) and `FIREBASE_SERVICE_ACCOUNT` (service-account JSON stored as a hosting secret). Never commit credentials. Run `npm test` in `backend/` before deployment.
 
 ## Important security notes
 
 - The Firebase web configuration in `store-config.js` is client-side configuration, not an admin credential. Access control must be enforced by Firestore Security Rules.
 - Keep Firebase service-account credentials and backend environment files private.
 - Verify that all customer order submissions use the intended server-side validation and stock transaction flow.
-- Review and test `firestore.rules` before using this project with real customer orders. Never rely on client-side checks alone.
+- Firestore rules deny direct customer writes to products and orders. Order creation and stock deduction must go through the trusted backend.
+- Configure the same Firebase administrator UID in `store-config.js` and `firestore.rules` before deploying the admin page.
+- The backend requires secret Firebase Admin credentials, exact allowed frontend origins, and rate-limits order requests. Public Firebase test endpoints have been removed.
+- Run the backend syntax test and test the complete flow in a staging Firebase project before production.
 
 ## Project structure
 
