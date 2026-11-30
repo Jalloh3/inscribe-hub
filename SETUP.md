@@ -23,9 +23,9 @@ buttons (no prices, no stock). After setup it becomes a live store.
 1. Open `store-config.js` and paste your values for `apiKey`, `authDomain`, `projectId`, `appId`.
    (This config is designed to be public — it is not a password.)
 2. Set `currency` to what you want shown before prices (default `Le`).
-3. Open `firestore.rules`, replace `OWNER_EMAIL@example.com` with the admin email from step 1.4.
-4. Firebase console → Firestore → **Rules** → paste the whole file → **Publish**.
-   These rules are what stop customers from changing prices or stock — don't skip this.
+3. In Firebase Authentication → Users, open the administrator account and copy its **User UID**.
+4. Replace `REPLACE_WITH_FIREBASE_ADMIN_UID` in both `store-config.js` (the `adminUid` setting) and `firestore.rules` with that exact UID. Do not use an email address. The two values must match.
+5. Firebase console → Firestore → **Rules** → paste the complete updated `firestore.rules` file → **Publish**. These rules block browser customers from creating orders or changing product data. Orders and stock deductions are handled by the trusted backend.
 
 ## 3. Put the site online (required)
 The store needs to run from a real web address; it will not work by opening files from your phone's
@@ -47,7 +47,7 @@ If you use Netlify/GitHub Pages: Firebase console → Authentication → Setting
   confirm, collect payment yourself, then set the status.
 - **Restock**: change the number in the "Items available" box in the products table — it saves instantly.
 - **Stop selling something**: click *Hide* (keeps it, removes it from the shop). *Delete* is permanent.
-- Keep the admin web address private. Anyone can *see* the login page; only your account can get in.
+- Keep the admin web address private. The dashboard checks the configured Firebase Authentication UID, and Firestore rules enforce the same UID for privileged database access.
 
 ## Good to know
 - Free plan limits are generous for a small shop (about 50,000 reads / 20,000 writes a day).
