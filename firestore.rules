@@ -5,7 +5,7 @@ service cloud.firestore {
     // Keep this value identical to STORE_CONFIG.adminUid.
     function isAdmin() {
       return request.auth != null
-        && request.auth.uid == 'REPLACE_WITH_FIREBASE_ADMIN_UID';
+        && request.auth.uid == 'O6FoZtl5cjQWmYgEfsjJCTIjY4n2';
     }
 
     match /products/{productId} {
