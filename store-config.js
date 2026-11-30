@@ -14,7 +14,7 @@ window.STORE_CONFIG = {
   },
   // Must match the administrator UID configured in firestore.rules.
   // This is an identifier, not a password or secret.
-  adminUid: "REPLACE_WITH_FIREBASE_ADMIN_UID",
+  adminUid: "O6FoZtl5cjQWmYgEfsjJCTIjY4n2",
   currency: "Le",
   whatsappLink: "https://rb.gy/5b6zuz",
   defaultCountryCode: "232",
